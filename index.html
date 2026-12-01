@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adventi Wordle – 6 Szavas Logikai Kihívás</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes tilePop {
+      0%   { transform: scale(0.85); }
+      50%  { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    @keyframes rowShake {
+      0%, 100% { transform: translateX(0); }
+      20%      { transform: translateX(-6px); }
+      40%      { transform: translateX(6px); }
+      60%      { transform: translateX(-4px); }
+      80%      { transform: translateX(4px); }
+    }
+    @keyframes victoryPop {
+      0%   { transform: scale(0.9); opacity: 0; }
+      70%  { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .tile-pop {
+      animation: tilePop 0.16s ease-out;
+    }
+    .row-shake {
+      animation: rowShake 0.32s ease-in-out;
+    }
+    .victory-anim {
+      animation: victoryPop 0.35s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col select-none">
+
+  <!-- FEJLÉC -->
+  <header class="bg-slate-800/90 border-b border-slate-700 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap justify-between items-center gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">🕯️</span>
+        <div>
+          <h1 class="text-lg md:text-xl font-extrabold tracking-tight text-white">Adventi Wordle – 6 Szavas Kihívás</h1>
+          <p class="text-xs text-slate-400">6 feladvány az adventi–karácsonyi ünnepkörből (5–8 betűs szavak)</p>
+        </div>
+      </div>
+
+      <!-- Élő stopper (csak játék közben látszik) -->
+      <div id="header-timer-box" class="hidden flex items-center gap-3 sm:gap-4">
+        <div class="text-right hidden sm:block">
+          <span class="block text-[10px] uppercase tracking-wider text-slate-400">Játékos</span>
+          <span id="hud-player" class="text-xs md:text-sm font-bold text-amber-300"></span>
+        </div>
+        <div class="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-xl text-center min-w-[92px]">
+          <span class="block text-[10px] uppercase tracking-wider text-slate-400">Aktuális szó</span>
+          <span id="hud-word-timer" class="font-mono text-base md:text-lg font-black text-sky-400">00:00.0</span>
+        </div>
+        <div class="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-xl text-center min-w-[92px]">
+          <span class="block text-[10px] uppercase tracking-wider text-slate-400">Összes idő</span>
+          <span id="hud-total-timer" class="font-mono text-base md:text-lg font-black text-emerald-400">00:00.0</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- 1. KEZDŐKÉPERNYŐ + INTERAKTÍV DEMÓ GYAKORLÓPÁLYA                      -->
+    <!-- ===================================================================== -->
+    <section id="intro-section" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Bal oldal: Szabályok és Név megadása -->
+      <div class="lg:col-span-6 bg-slate-800/90 border border-slate-700 rounded-3xl p-6 md:p-7 shadow-xl">
+        <span class="text-xs font-bold uppercase tracking-widest text-amber-400">1. lépés · Felkészülés</span>
+        <h2 class="text-2xl font-extrabold text-white mt-1 mb-3">Hogyan működik a kihívás?</h2>
+
+        <ul class="space-y-2.5 text-sm text-slate-300 mb-5">
+          <li class="flex items-start gap-2">
+            <span class="text-amber-400 font-bold">▪</span>
+            <span>Egymás után <strong>6 szót</strong> kell kitalálnod az adventi–karácsonyi ünnepkörből. A szavak hossza eltérő (<strong>5, 6 vagy 8 betű</strong>), mindegyikre <strong>6 próbálkozásod</strong> van.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-emerald-400 font-bold">🟩</span>
+            <span><strong>Zöld mező:</strong> A betű szerepel a szóban, és <strong>pontos helyen</strong> van.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-amber-400 font-bold">🟨</span>
+            <span><strong>Sárga mező:</strong> A betű szerepel a szóban, de <strong>másik pozícióban</strong> van.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-slate-400 font-bold">⬛</span>
+            <span><strong>Szürke mező:</strong> A betű <strong>egyáltalán nem szerepel</strong> a keresett szóban.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-sky-400 font-bold">⏱️</span>
+            <span>A rendszer méri az összesített időt és <strong>külön minden egyes szónál</strong> az eltöltött időt is.</span>
+          </li>
+        </ul>
+
+        <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-4 mb-5">
+          <label for="player-name" class="block text-sm font-bold text-slate-200 mb-1.5">
+            Neved (és osztályod): <span class="text-rose-400">*</span>
+          </label>
+          <input type="text" id="player-name" placeholder="Pl. Kovács Bence (10.A)"
+            class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400 text-base" />
+          <p id="name-error" class="text-rose-400 text-xs font-bold mt-1.5 hidden">Kérlek, írd be a nevedet a játék indításához!</p>
+        </div>
+
+        <button onclick="startMainGame()"
+          class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-lg shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+          ⏱️ Éles játék indítása (6 szó) →
+        </button>
+      </div>
+
+      <!-- Jobb oldal: Interaktív Demó (3 betűs gyors próba) -->
+      <div class="lg:col-span-6 bg-slate-800/90 border border-indigo-500/40 rounded-3xl p-6 md:p-7 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-indigo-400">Interaktív próba</span>
+            <h3 class="text-lg font-extrabold text-white">Demó pálya (3 betűs próbaszó)</h3>
+          </div>
+          <button onclick="resetDemo()" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer">
+            ↺ Demó alaphelyzet
+          </button>
+        </div>
+
+        <p id="demo-status" class="text-xs text-indigo-200 bg-indigo-950/70 border border-indigo-800/70 rounded-xl px-3 py-2 mb-4">
+          Tippeld meg a 3 betűs próbaszót (pl. írd be: <strong>KÖR</strong> vagy <strong>KÉK</strong>) az alábbi mezőbe!
+        </p>
+
+        <div id="demo-grid" class="flex flex-col items-center gap-2 mb-4"></div>
+
+        <div class="flex items-center justify-center gap-2">
+          <input type="text" id="demo-input" maxlength="3" placeholder="3 betű..."
+            onkeydown="if(event.key==='Enter') submitDemoGuess()"
+            class="w-36 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-600 text-center font-black uppercase tracking-widest text-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          <button onclick="submitDemoGuess()"
+            class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition cursor-pointer">
+            Tipp beküldése
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 2. ÉLES JÁTÉKTÉR (DINAMIKUS BETŰSZÁMÚ WORDLE + MAGYAR BILLENTYŰZET)    -->
+    <!-- ===================================================================== -->
+    <section id="game-section" class="hidden max-w-2xl mx-auto">
+      <div class="bg-slate-800/95 border border-slate-700 rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col items-center">
+
+        <!-- Felső előrehaladás jelző (1/6 .. 6/6 szó) -->
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-700/80">
+          <div class="flex items-center gap-2">
+            <span id="word-step-badge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold">
+              1 / 6. szó
+            </span>
+            <span id="word-length-badge" class="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-bold">
+              6 betűs feladvány
+            </span>
+          </div>
+
+          <!-- 6 kis pont jelzi, hol tart a játékos -->
+          <div id="word-dots" class="flex items-center gap-1.5"></div>
+        </div>
+
+        <!-- Visszajelző üzenet sáv -->
+        <div id="game-toast" class="min-h-[32px] mb-2 flex items-center justify-center text-center">
+          <span class="text-xs text-slate-400">Gépeld be a szót, majd nyomd meg az ENTER gombot!</span>
+        </div>
+
+        <!-- 6 sor × N oszlop rács -->
+        <div id="main-grid" class="flex flex-col gap-1.5 sm:gap-2 mb-5"></div>
+
+        <!-- Következő szó gomb (szó befejezése után jelenik meg) -->
+        <div id="next-word-box" class="hidden w-full mb-5">
+          <button id="next-word-btn" onclick="advanceToNextWord()"
+            class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-base shadow-lg transition cursor-pointer">
+            Következő szó indítása →
+          </button>
+        </div>
+
+        <!-- Képernyő-billentyűzet (magyar ékezetekkel) -->
+        <div id="keyboard" class="w-full space-y-1.5"></div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 3. VÉGEREDMÉNY ÉS EREDMÉNYKÉPERNYŐ                                     -->
+    <!-- ===================================================================== -->
+    <section id="win-section" class="hidden max-w-2xl mx-auto">
+      <div class="bg-slate-800 border-2 border-emerald-500/60 rounded-3xl p-6 md:p-8 text-center shadow-2xl victory-anim">
+        <div class="text-5xl mb-3">🎄</div>
+        <span class="text-xs font-bold uppercase tracking-widest text-emerald-400">Kihívás teljesítve!</span>
+        <h2 class="text-2xl md:text-3xl font-black text-white mt-1">Szép munka, <span id="win-name" class="text-amber-300"></span>!</h2>
+
+        <div class="grid grid-cols-2 gap-3 my-5">
+          <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4">
+            <span class="block text-xs text-slate-400 uppercase font-bold">Összesített idő</span>
+            <span id="win-total-time" class="font-mono text-2xl md:text-3xl font-black text-emerald-400 mt-1 block">00:00.0</span>
+          </div>
+          <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4">
+            <span class="block text-xs text-slate-400 uppercase font-bold">Kitalált szavak</span>
+            <span id="win-solved-count" class="font-mono text-2xl md:text-3xl font-black text-sky-400 mt-1 block">6 / 6</span>
+          </div>
+        </div>
+
+        <!-- Szavankénti bontás -->
+        <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 mb-6 text-left">
+          <span class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Szavankénti eredmények és eltöltött idők</span>
+          <div id="win-breakdown-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm"></div>
+        </div>
+
+        <div id="sync-banner" class="rounded-xl p-3.5 border text-xs md:text-sm font-medium mb-6 text-left"></div>
+
+        <button onclick="location.reload()"
+          class="w-full py-3.5 px-6 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-base transition cursor-pointer">
+          ↺ Új játék indítása
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. IDE ILLESZD BE A GOOGLE APPS SCRIPT WEBALKALMAZÁS URL-JÉT:
+    const GOOGLE_SCRIPT_URL = "";
+
+    // 2. A 6 ADVENTI–KARÁCSONYI FELADVÁNY SORRENDBEN (MAX. 8 BETŰ):
+    const TARGET_WORDS = [
+      "ADVENT",
+      "MIRHA",
+      "RORÁTE",
+      "OSTYA",
+      "BETLEHEM",
+      "KÁNTÁLÁS"
+    ];
+    // =========================================================================
+
+    const KEYBOARD_ROWS = [
+      ["Ö", "Ü", "Ó", "Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ő", "Ú"],
+      ["A", "S", "D", "F", "G", "H", "J", "K", "L", "É", "Á", "Ű"],
+      ["ENTER", "Í", "Y", "X", "C", "V", "B", "N", "M", "⌫"]
+    ];
+
+    const VALID_LETTERS = new Set(
+      KEYBOARD_ROWS.flat().filter(k => k !== "ENTER" && k !== "⌫")
+    );
+
+    // Wordle kiértékelő algoritmus (kezeli a többször előforduló betűket is)
+    function evaluateGuess(guess, target) {
+      const len = target.length;
+      const result = Array(len).fill("absent");
+      const targetChars = target.split("");
+      const guessChars = guess.split("");
+      const used = Array(len).fill(false);
+
+      for (let i = 0; i < len; i++) {
+        if (guessChars[i] === targetChars[i]) {
+          result[i] = "correct";
+          used[i] = true;
+        }
+      }
+
+      for (let i = 0; i < len; i++) {
+        if (result[i] === "correct") continue;
+        for (let j = 0; j < len; j++) {
+          if (!used[j] && guessChars[i] === targetChars[j]) {
+            result[i] = "present";
+            used[j] = true;
+            break;
+          }
+        }
+      }
+      return result;
+    }
+
+    // -------------------------------------------------------------------------
+    // DEMÓ PÁLYA LOGIKA (3 betűs gyors próba: "KÉK")
+    // -------------------------------------------------------------------------
+    const DEMO_TARGET = "KÉK";
+    const DEMO_MAX_ROWS = 3;
+    let demoGuesses = [];
+    let demoDone = false;
+
+    function renderDemoGrid() {
+      const grid = document.getElementById("demo-grid");
+      let html = "";
+      for (let r = 0; r < DEMO_MAX_ROWS; r++) {
+        const entry = demoGuesses[r];
+        html += `<div class="flex gap-2">`;
+        for (let c = 0; c < 3; c++) {
+          const ch = entry ? entry.word[c] : "";
+          const st = entry ? entry.evals[c] : "empty";
+          let cls = "bg-slate-950 border-slate-700 text-slate-300";
+          if (st === "correct") cls = "bg-emerald-600 border-emerald-400 text-white";
+          else if (st === "present") cls = "bg-amber-500 border-amber-300 text-slate-950";
+          else if (st === "absent") cls = "bg-slate-700 border-slate-600 text-slate-300";
+
+          html += `
+            <div class="w-12 h-12 rounded-xl border-2 flex items-center justify-center text-xl font-black ${cls}">
+              ${ch}
+            </div>
+          `;
+        }
+        html += `</div>`;
+      }
+      grid.innerHTML = html;
+    }
+
+    function submitDemoGuess() {
+      if (demoDone) return;
+      const input = document.getElementById("demo-input");
+      const val = input.value.trim().toUpperCase();
+      const status = document.getElementById("demo-status");
+
+      if (val.length !== 3) {
+        status.className = "text-xs font-bold text-rose-200 bg-rose-950/70 border border-rose-700 rounded-xl px-3 py-2 mb-4";
+        status.textContent = "Pontosan 3 betűs szót írj be a demó mezőbe!";
+        return;
+      }
+
+      const evals = evaluateGuess(val, DEMO_TARGET);
+      demoGuesses.push({ word: val, evals });
+      input.value = "";
+      renderDemoGrid();
+
+      if (val === DEMO_TARGET) {
+        demoDone = true;
+        status.className = "text-xs font-bold text-emerald-200 bg-emerald-950/80 border border-emerald-600 rounded-xl px-3 py-2 mb-4";
+        status.textContent = "🎉 Eltaláltad (KÉK)! Így működik a zöld/sárga/szürke visszajelzés. Indíthatod az éles játékot!";
+      } else if (demoGuesses.length >= DEMO_MAX_ROWS) {
+        demoDone = true;
+        status.className = "text-xs font-bold text-amber-200 bg-amber-950/80 border border-amber-600 rounded-xl px-3 py-2 mb-4";
+        status.textContent = `A próbaszó a „${DEMO_TARGET}” volt. Kattints a Demó alaphelyzetre, vagy indítsd az éles játékot!`;
+      } else {
+        status.className = "text-xs text-indigo-200 bg-indigo-950/70 border border-indigo-800/70 rounded-xl px-3 py-2 mb-4";
+        status.textContent = `Még ${DEMO_MAX_ROWS - demoGuesses.length} próba maradt a demóban. Nézd meg a színeket és tippelj újra!`;
+      }
+    }
+
+    function resetDemo() {
+      demoGuesses = [];
+      demoDone = false;
+      document.getElementById("demo-input").value = "";
+      const status = document.getElementById("demo-status");
+      status.className = "text-xs text-indigo-200 bg-indigo-950/70 border border-indigo-800/70 rounded-xl px-3 py-2 mb-4";
+      status.innerHTML = `Tippeld meg a 3 betűs próbaszót (pl. írd be: <strong>KÖR</strong> vagy <strong>KÉK</strong>) az alábbi mezőbe!`;
+      renderDemoGrid();
+    }
+
+    renderDemoGrid();
+
+    // -------------------------------------------------------------------------
+    // ÉLES 6 SZAVAS WORDLE JÁTÉK LOGIKA
+    // -------------------------------------------------------------------------
+    const MAX_ATTEMPTS = 6;
+
+    let playerName = "";
+    let currentWordIdx = 0;
+    let guesses = [];
+    let currentGuess = "";
+    let keyStates = {};
+    let wordState = "playing"; // "playing" | "solved" | "failed"
+    let allFinished = false;
+
+    // Időmérés és statisztikák
+    let timerInterval = null;
+    let wordStartTime = 0;
+    let accumulatedTotalSec = 0;
+    let currentWordElapsedSec = 0;
+    let wordRecords = []; // [{ word, solved, attempts, seconds }]
+
+    function formatDuration(totalSec) {
+      const mins = Math.floor(totalSec / 60);
+      const secs = Math.floor(totalSec % 60);
+      const tenths = Math.floor((totalSec * 10) % 10);
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+    }
+
+    function showToast(msg, type = "info") {
+      const box = document.getElementById("game-toast");
+      const colorMap = {
+        info: "text-slate-400",
+        warn: "text-amber-300 font-bold",
+        success: "text-emerald-300 font-bold",
+        error: "text-rose-400 font-bold"
+      };
+      box.innerHTML = `<span class="text-xs sm:text-sm ${colorMap[type] || colorMap.info}">${msg}</span>`;
+    }
+
+    function startMainGame() {
+      const input = document.getElementById("player-name").value.trim();
+      if (!input) {
+        document.getElementById("name-error").classList.remove("hidden");
+        return;
+      }
+      document.getElementById("name-error").classList.add("hidden");
+      playerName = input;
+
+      currentWordIdx = 0;
+      accumulatedTotalSec = 0;
+      wordRecords = [];
+      allFinished = false;
+
+      document.getElementById("intro-section").classList.add("hidden");
+      document.getElementById("game-section").classList.remove("hidden");
+      document.getElementById("header-timer-box").classList.remove("hidden");
+      document.getElementById("hud-player").textContent = playerName;
+
+      initCurrentWord();
+    }
+
+    function initCurrentWord() {
+      const target = TARGET_WORDS[currentWordIdx];
+      guesses = [];
+      currentGuess = "";
+      keyStates = {};
+      wordState = "playing";
+      currentWordElapsedSec = 0;
+
+      document.getElementById("next-word-box").classList.add("hidden");
+      document.getElementById("word-step-badge").textContent = `${currentWordIdx + 1} / ${TARGET_WORDS.length}. szó`;
+      document.getElementById("word-length-badge").textContent = `${target.length} betűs feladvány`;
+      showToast(`Gépeld be a(z) ${target.length} betűs szót, majd nyomd meg az ENTER gombot!`);
+
+      renderWordDots();
+      renderMainGrid();
+      renderKeyboard();
+
+      clearInterval(timerInterval);
+      wordStartTime = performance.now();
+      timerInterval = setInterval(() => {
+        if (wordState !== "playing") return;
+        currentWordElapsedSec = (performance.now() - wordStartTime) / 1000;
+        document.getElementById("hud-word-timer").textContent = formatDuration(currentWordElapsedSec);
+        document.getElementById("hud-total-timer").textContent = formatDuration(accumulatedTotalSec + currentWordElapsedSec);
+      }, 100);
+    }
+
+    function renderWordDots() {
+      const dotsEl = document.getElementById("word-dots");
+      dotsEl.innerHTML = TARGET_WORDS.map((_, idx) => {
+        const rec = wordRecords[idx];
+        let cls = "bg-slate-700 border-slate-600";
+        if (rec) {
+          cls = rec.solved ? "bg-emerald-500 border-emerald-300" : "bg-amber-500 border-amber-300";
+        } else if (idx === currentWordIdx) {
+          cls = "bg-sky-400 border-white ring-2 ring-sky-400/50";
+        }
+        return `<span class="w-3 h-3 rounded-full border ${cls}"></span>`;
+      }).join("");
+    }
+
+    function renderMainGrid(shakeCurrentRow = false) {
+      const grid = document.getElementById("main-grid");
+      const target = TARGET_WORDS[currentWordIdx];
+      const wordLen = target.length;
+
+      // 8 betűs szavaknál kisebb kockaméret, hogy mobilon is kiférjen
+      const cellSizeCls = wordLen >= 8
+        ? "w-9 h-10 sm:w-12 sm:h-12 text-lg sm:text-2xl rounded-lg sm:rounded-xl"
+        : "w-11 h-11 sm:w-14 sm:h-14 text-2xl sm:text-3xl rounded-xl";
+
+      let html = "";
+      for (let r = 0; r < MAX_ATTEMPTS; r++) {
+        const isCurrentRow = r === guesses.length && wordState === "playing";
+        const submitted = guesses[r];
+        const rowAnim = (isCurrentRow && shakeCurrentRow) ? "row-shake" : "";
+
+        html += `<div class="flex justify-center gap-1 sm:gap-1.5 ${rowAnim}">`;
+        for (let c = 0; c < wordLen; c++) {
+          let char = "";
+          let cls = "bg-slate-950 border-slate-700 text-white";
+
+          if (submitted) {
+            char = submitted.word[c];
+            const st = submitted.evals[c];
+            if (st === "correct") cls = "bg-emerald-600 border-emerald-400 text-white shadow-sm";
+            else if (st === "present") cls = "bg-amber-500 border-amber-300 text-slate-950 shadow-sm";
+            else cls = "bg-slate-700/80 border-slate-600 text-slate-300";
+          } else if (isCurrentRow && c < currentGuess.length) {
+            char = currentGuess[c];
+            cls = "bg-slate-900 border-amber-400/80 text-white tile-pop";
+          }
+
+          html += `
+            <div class="${cellSizeCls} border-2 flex items-center justify-center font-black transition-colors ${cls}">
+              ${char}
+            </div>
+          `;
+        }
+        html += `</div>`;
+      }
+
+      grid.innerHTML = html;
+    }
+
+    function renderKeyboard() {
+      const kb = document.getElementById("keyboard");
+      kb.innerHTML = KEYBOARD_ROWS.map(row => {
+        const keysHtml = row.map(key => {
+          const isWide = key === "ENTER" || key === "⌫";
+          const st = keyStates[key];
+
+          let colorCls = "bg-slate-700 hover:bg-slate-600 text-white border-slate-600";
+          if (st === "correct") colorCls = "bg-emerald-600 text-white border-emerald-400";
+          else if (st === "present") colorCls = "bg-amber-500 text-slate-950 border-amber-300";
+          else if (st === "absent") colorCls = "bg-slate-900/90 text-slate-500 border-slate-800";
+
+          const widthCls = isWide
+            ? "px-2.5 sm:px-3.5 text-xs font-extrabold"
+            : "flex-1 max-w-[38px] text-sm sm:text-base font-bold";
+
+          return `
+            <button type="button" onclick="handleKeyInput('${key}')"
+              class="h-11 sm:h-12 rounded-lg border flex items-center justify-center transition active:scale-95 cursor-pointer ${widthCls} ${colorCls}">
+              ${key}
+            </button>
+          `;
+        }).join("");
+
+        return `<div class="flex justify-center gap-1">${keysHtml}</div>`;
+      }).join("");
+    }
+
+    function handleKeyInput(key) {
+      if (allFinished || wordState !== "playing") return;
+      const targetLen = TARGET_WORDS[currentWordIdx].length;
+
+      if (key === "⌫" || key === "BACKSPACE") {
+        if (currentGuess.length > 0) {
+          currentGuess = currentGuess.slice(0, -1);
+          renderMainGrid();
+        }
+        return;
+      }
+
+      if (key === "ENTER") {
+        submitMainGuess();
+        return;
+      }
+
+      if (VALID_LETTERS.has(key) && currentGuess.length < targetLen) {
+        currentGuess += key;
+        renderMainGrid();
+      }
+    }
+
+    function submitMainGuess() {
+      const target = TARGET_WORDS[currentWordIdx];
+      const targetLen = target.length;
+
+      if (currentGuess.length < targetLen) {
+        showToast(`Ennek a szónak pontosan ${targetLen} betűből kell állnia!`, "warn");
+        renderMainGrid(true);
+        return;
+      }
+
+      const evals = evaluateGuess(currentGuess, target);
+      guesses.push({ word: currentGuess, evals });
+
+      const rank = { correct: 3, present: 2, absent: 1 };
+      for (let i = 0; i < targetLen; i++) {
+        const ch = currentGuess[i];
+        const st = evals[i];
+        const prev = keyStates[ch];
+        if (!prev || rank[st] > rank[prev]) {
+          keyStates[ch] = st;
+        }
+      }
+
+      const won = currentGuess === target;
+      currentGuess = "";
+      renderMainGrid();
+      renderKeyboard();
+
+      if (won) {
+        completeCurrentWord(true);
+      } else if (guesses.length >= MAX_ATTEMPTS) {
+        completeCurrentWord(false);
+      } else {
+        showToast(`Még ${MAX_ATTEMPTS - guesses.length} próbálkozásod maradt ennél a szónál.`);
+      }
+    }
+
+    function completeCurrentWord(solved) {
+      clearInterval(timerInterval);
+      wordState = solved ? "solved" : "failed";
+
+      const exactWordSec = Number(((performance.now() - wordStartTime) / 1000).toFixed(1));
+      accumulatedTotalSec = Number((accumulatedTotalSec + exactWordSec).toFixed(1));
+
+      document.getElementById("hud-word-timer").textContent = formatDuration(exactWordSec);
+      document.getElementById("hud-total-timer").textContent = formatDuration(accumulatedTotalSec);
+
+      const target = TARGET_WORDS[currentWordIdx];
+      wordRecords.push({
+        word: target,
+        solved,
+        attempts: solved ? `${guesses.length}/6` : "X/6",
+        seconds: exactWordSec
+      });
+
+      renderWordDots();
+
+      if (solved) {
+        showToast(`✅ Eltaláltad: ${target} (${exactWordSec} mp)!`, "success");
+      } else {
+        showToast(`💡 Elfogyott a 6 próba! A megoldás: ${target} (${exactWordSec} mp).`, "warn");
+      }
+
+      const nextBox = document.getElementById("next-word-box");
+      const nextBtn = document.getElementById("next-word-btn");
+      nextBox.classList.remove("hidden");
+
+      if (currentWordIdx < TARGET_WORDS.length - 1) {
+        nextBtn.textContent = `Tovább a következő (${currentWordIdx + 2}.) szóhoz →`;
+      } else {
+        nextBtn.textContent = "🏆 Végeredmény megtekintése és mentés →";
+      }
+    }
+
+    function advanceToNextWord() {
+      if (currentWordIdx < TARGET_WORDS.length - 1) {
+        currentWordIdx++;
+        initCurrentWord();
+      } else {
+        finishAllWords();
+      }
+    }
+
+    function finishAllWords() {
+      allFinished = true;
+      clearInterval(timerInterval);
+
+      const solvedCount = wordRecords.filter(r => r.solved).length;
+      const totalFormatted = formatDuration(accumulatedTotalSec);
+      const solvedSummary = `${solvedCount} / ${TARGET_WORDS.length}`;
+
+      document.getElementById("game-section").classList.add("hidden");
+      document.getElementById("header-timer-box").classList.add("hidden");
+      document.getElementById("win-section").classList.remove("hidden");
+
+      document.getElementById("win-name").textContent = playerName;
+      document.getElementById("win-total-time").textContent = totalFormatted;
+      document.getElementById("win-solved-count").textContent = solvedSummary;
+
+      // Szavankénti bontás megjelenítése
+      document.getElementById("win-breakdown-list").innerHTML = wordRecords.map((rec, idx) => `
+        <div class="flex items-center justify-between bg-slate-950 border ${rec.solved ? 'border-emerald-800/70' : 'border-amber-800/70'} px-3.5 py-2.5 rounded-xl">
+          <div>
+            <span class="text-slate-400 mr-1.5">${idx + 1}.</span>
+            <span class="font-black tracking-wider ${rec.solved ? 'text-emerald-300' : 'text-amber-300'}">${rec.word}</span>
+            <span class="text-xs text-slate-400 ml-1.5">(${rec.attempts})</span>
+          </div>
+          <span class="font-mono font-bold text-white">${rec.seconds.toFixed(1)} mp</span>
+        </div>
+      `).join("");
+
+      const wordTimes = wordRecords.map(r => r.seconds);
+      const detailsText = wordRecords.map(r => `${r.word}: ${r.seconds} mp (${r.attempts})`).join(" | ");
+
+      sendScoreToGoogleSheet({
+        name: playerName,
+        solvedSummary,
+        totalFormatted,
+        totalSeconds: accumulatedTotalSec,
+        wordTimes,
+        detailsText
+      });
+    }
+
+    async function sendScoreToGoogleSheet(payload) {
+      const banner = document.getElementById("sync-banner");
+
+      if (!GOOGLE_SCRIPT_URL) {
+        banner.className = "rounded-xl p-3.5 border text-xs md:text-sm font-medium mb-6 text-left bg-amber-950/60 border-amber-700 text-amber-200";
+        banner.innerHTML = "ℹ️ <strong>Helyi mód:</strong> Nincs megadva Google Táblázat link a kódban, így az eredmény most csak ezen a képernyőn látható.";
+        return;
+      }
+
+      banner.className = "rounded-xl p-3.5 border text-xs md:text-sm font-medium mb-6 text-left bg-sky-950/60 border-sky-700 text-sky-200";
+      banner.innerHTML = "⏳ Név és a 6 szó megoldási idejének rögzítése a Google Táblázatba...";
+
+      try {
+        await fetch(GOOGLE_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+
+        banner.className = "rounded-xl p-3.5 border text-xs md:text-sm font-medium mb-6 text-left bg-emerald-950/60 border-emerald-600 text-emerald-200";
+        banner.innerHTML = "✅ <strong>Sikeres mentés!</strong> A neved és minden egyes szónál mért idő bekerült a Google Táblázatba.";
+      } catch (err) {
+        banner.className = "rounded-xl p-3.5 border text-xs md:text-sm font-medium mb-6 text-left bg-rose-950/60 border-rose-700 text-rose-200";
+        banner.innerHTML = "⚠️ Nem sikerült az online mentés (hálózati hiba).";
+      }
+    }
+
+    // Fizikai billentyűzet támogatása játék közben
+    document.addEventListener("keydown", (e) => {
+      if (document.getElementById("game-section").classList.contains("hidden")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (wordState !== "playing") {
+          advanceToNextWord();
+        } else {
+          handleKeyInput("ENTER");
+        }
+        return;
+      }
+
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        handleKeyInput("⌫");
+      } else {
+        const upper = e.key.toUpperCase();
+        if (VALID_LETTERS.has(upper)) {
+          e.preventDefault();
+          handleKeyInput(upper);
+        }
+      }
+    });
+  </script>
+</body>
+</html>
